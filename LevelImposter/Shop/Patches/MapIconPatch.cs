@@ -33,12 +33,49 @@ public static class LobbySettingMapIconPatch
     }
 }
 
-[HarmonyPatch(typeof(GameStartManager), nameof(GameStartManager.Start))]
+[HarmonyPatch(typeof(GameStartManager))]
 public static class GameInfoMapIconPatch
 {
-    public static void Prefix(GameStartManager __instance)
+    [HarmonyPatch(nameof(GameStartManager.Start))]
+    [HarmonyPrefix]
+    public static void AddLevelImposterIcon(GameStartManager __instance)
     {
         LIMapIconBuilder.AddToList(__instance.AllMapIcons);
+        EnsureSelectedMapIcon(__instance);
+    }
+
+    [HarmonyPatch(nameof(GameStartManager.Update))]
+    [HarmonyPrefix]
+    public static void EnsureSelectedMapIcon(GameStartManager __instance)
+    {
+        var options = GameOptionsManager.Instance?.CurrentGameOptions;
+        if (options == null)
+            return;
+
+        var mapType = (MapType)options.MapId;
+        if (mapType < MapType.Submerged)
+            return;
+
+        var icons = __instance.AllMapIcons;
+        if (icons == null)
+            return;
+
+        var mapName = (MapNames)mapType;
+        foreach (var icon in icons)
+            if (icon.Name == mapName)
+                return;
+
+        // The native lobby looks up the selected ID before the map data is ready.
+        var fallback = LIMapIconBuilder.Get();
+        icons.Add(mapType == MapType.LevelImposter
+            ? fallback
+            : new MapIconByName
+            {
+                Name = mapName,
+                MapIcon = fallback.MapIcon,
+                MapImage = fallback.MapImage,
+                NameImage = fallback.NameImage
+            });
     }
 }
 
